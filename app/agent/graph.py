@@ -1,12 +1,14 @@
 import json, os, time
 from langchain_core.messages import SystemMessage, ToolMessage, AIMessage, HumanMessage
 from langgraph.graph import StateGraph, MessagesState, START, END
+from .memory import window  
 
 SYSTEM = """You are DocOps, an assistant for a documentation set.
 - For factual questions about the docs, call search_docs and answer ONLY from what it returns. Cite sources as [file#chunk].
 - Use calculator for arithmetic; never do arithmetic in your head.
 - If a tool returns an error or no results, say so plainly. NEVER invent a result.
-- If the docs do not contain the answer, say you don't know."""
+- If the docs do not contain the answer, say you don't know.
+"""
 
 def text_of(msg):
     c=msg.content
@@ -17,7 +19,7 @@ def build_agent(llm, tools, checkpointer=None, system=SYSTEM):
     by_name = {t.name: t for t in tools}
 
     async def agent_node(state: MessagesState):
-        reply = await llm_t.ainvoke([SystemMessage(content=SYSTEM)] + state["messages"])
+        reply = await llm_t.ainvoke([SystemMessage(content=system)] + window(state["messages"]))
         return {"messages": [reply]}
 
     async def tool_node(state: MessagesState):
@@ -45,11 +47,11 @@ def show(m):
     if isinstance(m, AIMessage):
         t=text_of(m)
         if t:
-            print("  THOUGHT/ANSWER:", t[:400])
+            print("  THOUGHT/ANSWER:", t[:800])
         for c in m.tool_calls:
-            print(f"  ACTION        → {c['name']}({json.dumps(c['args'])[:200]})")
+            print(f"  ACTION        → {c['name']}({json.dumps(c['args'])[:400]})")
     elif isinstance(m, ToolMessage):
-        print(f"  OBSERVATION   ← {m.content[:250]!r}")
+        print(f"  OBSERVATION   ← {m.content[:550]!r}")
 
 async def run(graph, question, thread_id="t1", extra_config=None, trace_dir="traces"):
     config = {"configurable": {"thread_id": thread_id, "recursion_limit": 25, **(extra_config or {})}}
